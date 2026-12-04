@@ -55,5 +55,10 @@ In Plaid sandbox, connect "First Platypus Bank" (or any bank) with `user_good` /
 The `Dockerfile` builds a standalone Next.js server on port 3000 and keeps the SQLite database in `/data`.
 Mount a persistent volume there. It is deployed with Coolify at https://money.kriogenx.com.
 
+The Coolify app has custom Traefik labels: the main router uses the `homecloud-auth@docker` middleware,
+a higher-priority router keeps `/api/plaid/webhook` and `/api/health` reachable without signing in, and
+money.homecloud.one (used briefly in December 2026) redirects to money.kriogenx.com, except its webhook path.
+Traefik here is v3: write `Host(a) || Host(b)`, not `Host(a, b)`.
+
 Changing a webhook URL only affects banks connected afterwards; existing connections keep the URL they were
 created with.
