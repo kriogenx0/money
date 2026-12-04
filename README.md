@@ -28,7 +28,7 @@ npm run dev                  # http://localhost:3000
 npm test
 ```
 
-In production, money.homecloud.one sits behind the Home Cloud sign-in (Authelia, set up in
+In production, money.kriogenx.com sits behind the Home Cloud sign-in (Authelia, set up in
 perfect-ink/home-cloud `vps/auth`) with `AUTH_MODE=proxy`: the app then requires the `Remote-User`
 header Traefik adds after sign-in, and only `/api/plaid/webhook` and `/api/health` are open.
 
@@ -42,23 +42,18 @@ In Plaid sandbox, connect "First Platypus Bank" (or any bank) with `user_good` /
 | Variable | Purpose |
 | --- | --- |
 | `AUTH_MODE` | `proxy` to rely on the Home Cloud sign-in instead of the app's own password. |
-| `SIGN_OUT_URL` | With `AUTH_MODE=proxy`, where "Sign out" goes (`https://auth.homecloud.one/logout`). |
+| `SIGN_OUT_URL` | With `AUTH_MODE=proxy`, where "Sign out" goes (`https://auth.kriogenx.com/logout`). |
 | `APP_PASSWORD` | Password for the app's own login, when not behind the shared sign-in. |
 | `SESSION_SECRET` | Signs the login cookie. Any long random string. |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET` | From the Plaid dashboard. |
 | `PLAID_ENV` | `sandbox` or `production`. |
-| `PUBLIC_URL` | e.g. `https://money.homecloud.one`; the webhook URL is built from it. |
+| `PUBLIC_URL` | e.g. `https://money.kriogenx.com`; the webhook URL is built from it. |
 | `DATA_DIR` | Folder for the SQLite database. `/data` in Docker. |
 
 ## Deploying
 
 The `Dockerfile` builds a standalone Next.js server on port 3000 and keeps the SQLite database in `/data`.
-Mount a persistent volume there. It is deployed with Coolify at https://money.homecloud.one.
-
-The Coolify app has custom Traefik labels: the main router uses the `homecloud-auth@docker` middleware,
-a higher-priority router keeps `/api/plaid/webhook` and `/api/health` reachable without signing in, and the
-old money.kriogenx.com redirects to money.homecloud.one (its webhook path still reaches the app, for banks
-connected before the move).
+Mount a persistent volume there. It is deployed with Coolify at https://money.kriogenx.com.
 
 Changing a webhook URL only affects banks connected afterwards; existing connections keep the URL they were
 created with.
