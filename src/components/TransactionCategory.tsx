@@ -46,7 +46,7 @@ export default function TransactionCategory({ transactionId, merchant, categoryI
     <div className="row">
       <select value={categoryId ?? ""} disabled={busy} onChange={(e) => change(e.target.value)} aria-label="Category">
         {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.name}</option>
+          <option key={c.id} value={c.id}>{`${c.icon} ${c.name}`}</option>
         ))}
       </select>
       {source !== "plaid" && source !== "default" && <span className="pill">{source}</span>}

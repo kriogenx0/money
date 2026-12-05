@@ -1,15 +1,25 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { recategorizeAll } from "@/lib/categories";
+import { normalizeIcon, recategorizeAll } from "@/lib/categories";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, color, excluded } = (await req.json()) as { name?: string; color?: string; excluded?: boolean };
+  const { name, color, icon, excluded } = (await req.json()) as {
+    name?: string;
+    color?: string;
+    icon?: string;
+    excluded?: boolean;
+  };
+  const newIcon = icon === undefined ? null : normalizeIcon(icon);
+  if (icon !== undefined && !newIcon) {
+    return NextResponse.json({ error: "Icon must be a single emoji" }, { status: 400 });
+  }
   getDb()
     .prepare(
-      "UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color), excluded = coalesce(?, excluded) WHERE id = ?",
+      `UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color), icon = coalesce(?, icon),
+         excluded = coalesce(?, excluded) WHERE id = ?`,
     )
-    .run(name?.trim() || null, color || null, excluded === undefined ? null : excluded ? 1 : 0, Number(id));
+    .run(name?.trim() || null, color || null, newIcon, excluded === undefined ? null : excluded ? 1 : 0, Number(id));
   return NextResponse.json({ ok: true });
 }
 

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/queries";
+import { ICON_CHOICES } from "@/lib/categories";
 import { api } from "./api";
 
 export function CategoryRow({ category }: { category: Category }) {
@@ -9,7 +10,7 @@ export function CategoryRow({ category }: { category: Category }) {
   const [name, setName] = useState(category.name);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(patch: Partial<{ name: string; color: string; excluded: boolean }>) {
+  async function save(patch: Partial<{ name: string; color: string; icon: string; excluded: boolean }>) {
     setError(null);
     try {
       await api(`/api/categories/${category.id}`, "PATCH", patch);
@@ -19,9 +20,20 @@ export function CategoryRow({ category }: { category: Category }) {
     }
   }
 
+  const icons = ICON_CHOICES.includes(category.icon) ? ICON_CHOICES : [category.icon, ...ICON_CHOICES];
+
   return (
     <tr>
-      <td>
+      <td style={{ whiteSpace: "nowrap" }}>
+        <select
+          value={category.icon}
+          onChange={(e) => save({ icon: e.target.value })}
+          aria-label={`Icon for ${category.name}`}
+        >
+          {icons.map((i) => (
+            <option key={i} value={i}>{i}</option>
+          ))}
+        </select>{" "}
         <input
           type="color"
           defaultValue={category.color}
@@ -118,7 +130,7 @@ export function AddRule({ categories }: { categories: Category[] }) {
       <span className="small muted">use</span>
       <select value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))}>
         {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.name}</option>
+          <option key={c.id} value={c.id}>{`${c.icon} ${c.name}`}</option>
         ))}
       </select>
       <button type="submit" className="primary" disabled={!pattern.trim()}>Add rule</button>
