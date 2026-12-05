@@ -9,6 +9,7 @@ export type TxRow = {
   merchant_name: string | null;
   amount: number;
   pending: number;
+  account_id: string;
   account_name: string | null;
   account_mask: string | null;
   plaid_detailed: string | null;
@@ -30,16 +31,40 @@ export function listMonths(): string[] {
   return rows.map((r) => r.m);
 }
 
-export function listTransactions(month: string, categoryId?: number): TxRow[] {
+export type AccountOption = { account_id: string; name: string; mask: string | null; institution_name: string | null };
+
+/** Every connected account, for the account filter. */
+export function listAccounts(): AccountOption[] {
+  return getDb()
+    .prepare(
+      `SELECT a.account_id, a.name, a.mask, i.institution_name
+       FROM accounts a JOIN items i ON i.item_id = a.item_id
+       ORDER BY i.institution_name, a.name, a.mask`,
+    )
+    .all() as AccountOption[];
+}
+
+/** Month filter plus optional account (account_id), shared by the list and the totals. */
+function monthWhere(month: string, accountId?: string) {
   const params: (string | number)[] = [month];
   let where = "substr(t.date, 1, 7) = ?";
+  if (accountId) {
+    where += " AND t.account_id = ?";
+    params.push(accountId);
+  }
+  return { where, params };
+}
+
+export function listTransactions(month: string, categoryId?: number, accountId?: string): TxRow[] {
+  const { where: base, params } = monthWhere(month, accountId);
+  let where = base;
   if (categoryId) {
     where += ` AND ${EFFECTIVE} = ?`;
     params.push(categoryId);
   }
   return getDb()
     .prepare(
-      `SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.pending, t.plaid_detailed,
+      `SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.pending, t.plaid_detailed, t.account_id,
               a.name AS account_name, a.mask AS account_mask,
               ${EFFECTIVE} AS category_id,
               CASE WHEN t.user_category_id IS NOT NULL THEN 'manual' ELSE coalesce(t.auto_source, 'default') END AS category_source
@@ -53,15 +78,16 @@ export function listTransactions(month: string, categoryId?: number): TxRow[] {
 export type CategoryTotal = { id: number; name: string; color: string; excluded: number; total: number; count: number };
 
 /** Positive amounts are money out in Plaid's convention; refunds reduce a category's total. */
-export function categoryTotals(month: string): CategoryTotal[] {
+export function categoryTotals(month: string, accountId?: string): CategoryTotal[] {
+  const { where, params } = monthWhere(month, accountId);
   return getDb()
     .prepare(
       `SELECT c.id, c.name, c.color, c.excluded, sum(t.amount) AS total, count(*) AS count
        FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE}
-       WHERE substr(t.date, 1, 7) = ?
+       WHERE ${where}
        GROUP BY c.id ORDER BY c.excluded, total DESC`,
     )
-    .all(month) as CategoryTotal[];
+    .all(...params) as CategoryTotal[];
 }
 
 export type Item = {
