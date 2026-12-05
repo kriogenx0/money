@@ -1,28 +1,47 @@
 import type Database from "better-sqlite3";
 
-export type DefaultCategory = { name: string; color: string; excluded?: boolean };
+/**
+ * What kind of spending a category is, so money outside the regular essentials and bills can be
+ * tracked on its own. "Not spending" categories (income, transfers, card payments) ignore this.
+ */
+export const SPEND_KINDS = ["essential", "bill", "discretionary"] as const;
+export type SpendKind = (typeof SPEND_KINDS)[number];
+export const KIND_LABELS: Record<SpendKind, string> = {
+  essential: "Essential",
+  bill: "Bill",
+  discretionary: "Discretionary",
+};
+export const isSpendKind = (v: unknown): v is SpendKind => SPEND_KINDS.includes(v as SpendKind);
+
+export type DefaultCategory = { name: string; color: string; kind: SpendKind; excluded?: boolean };
 
 export const DEFAULT_CATEGORIES: DefaultCategory[] = [
-  { name: "Groceries", color: "#2f9e44" },
-  { name: "Dining & Drinks", color: "#e8590c" },
-  { name: "Shopping", color: "#ae3ec9" },
-  { name: "Transportation", color: "#1c7ed6" },
-  { name: "Travel", color: "#0c8599" },
-  { name: "Rent & Utilities", color: "#5f3dc4" },
-  { name: "Home", color: "#a07a3c" },
-  { name: "Health", color: "#e03131" },
-  { name: "Personal Care", color: "#d6336c" },
-  { name: "Entertainment", color: "#f08c00" },
-  { name: "Subscriptions", color: "#7048e8" },
-  { name: "Services", color: "#495057" },
-  { name: "Fees", color: "#868e96" },
-  { name: "Loan Payments", color: "#364fc7" },
-  { name: "Taxes & Donations", color: "#5c940d" },
-  { name: "Uncategorized", color: "#adb5bd" },
-  { name: "Income", color: "#37b24d", excluded: true },
-  { name: "Transfers", color: "#ced4da", excluded: true },
-  { name: "Credit Card Payments", color: "#ced4da", excluded: true },
+  { name: "Groceries", color: "#2f9e44", kind: "essential" },
+  { name: "Dining & Drinks", color: "#e8590c", kind: "discretionary" },
+  { name: "Shopping", color: "#ae3ec9", kind: "discretionary" },
+  { name: "Transportation", color: "#1c7ed6", kind: "essential" },
+  { name: "Travel", color: "#0c8599", kind: "discretionary" },
+  { name: "Rent & Utilities", color: "#5f3dc4", kind: "bill" },
+  { name: "Home", color: "#a07a3c", kind: "discretionary" },
+  { name: "Health", color: "#e03131", kind: "essential" },
+  { name: "Personal Care", color: "#d6336c", kind: "discretionary" },
+  { name: "Entertainment", color: "#f08c00", kind: "discretionary" },
+  { name: "Subscriptions", color: "#7048e8", kind: "bill" },
+  { name: "Services", color: "#495057", kind: "bill" },
+  { name: "Fees", color: "#868e96", kind: "essential" },
+  { name: "Loan Payments", color: "#364fc7", kind: "bill" },
+  { name: "Taxes & Donations", color: "#5c940d", kind: "essential" },
+  // Unknown purchases count as discretionary so they show up where you'll notice them.
+  { name: "Uncategorized", color: "#adb5bd", kind: "discretionary" },
+  { name: "Income", color: "#37b24d", kind: "essential", excluded: true },
+  { name: "Transfers", color: "#ced4da", kind: "essential", excluded: true },
+  { name: "Credit Card Payments", color: "#ced4da", kind: "essential", excluded: true },
 ];
+
+/** The kind a category starts with: the default category's kind by name, else discretionary. */
+export function defaultKind(name: string): SpendKind {
+  return DEFAULT_CATEGORIES.find((c) => c.name === name)?.kind ?? "discretionary";
+}
 
 /** Plaid personal_finance_category.detailed values that get their own category. */
 const DETAILED_MAP: Record<string, string> = {

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/queries";
+import { KIND_LABELS, SPEND_KINDS, type SpendKind } from "@/lib/categories";
 import { api } from "./api";
 
 export function CategoryRow({ category }: { category: Category }) {
@@ -9,7 +10,7 @@ export function CategoryRow({ category }: { category: Category }) {
   const [name, setName] = useState(category.name);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(patch: Partial<{ name: string; color: string; excluded: boolean }>) {
+  async function save(patch: Partial<{ name: string; color: string; excluded: boolean; kind: SpendKind }>) {
     setError(null);
     try {
       await api(`/api/categories/${category.id}`, "PATCH", patch);
@@ -48,6 +49,19 @@ export function CategoryRow({ category }: { category: Category }) {
           />{" "}
           Not spending
         </label>
+      </td>
+      <td>
+        {!category.excluded && (
+          <select
+            defaultValue={category.kind}
+            onChange={(e) => save({ kind: e.target.value as SpendKind })}
+            aria-label={`Kind of spending for ${category.name}`}
+          >
+            {SPEND_KINDS.map((k) => (
+              <option key={k} value={k}>{KIND_LABELS[k]}</option>
+            ))}
+          </select>
+        )}
       </td>
       <td className="num">
         {category.name !== "Uncategorized" && (

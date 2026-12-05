@@ -16,6 +16,9 @@ A personal Rocket Money-style app: connect Wells Fargo (or any bank) through Pla
   3. Plaid's `personal_finance_category`, mapped to friendly categories (see `src/lib/categories.ts`).
 - Income, transfers, and credit card payments are marked "not spending" so paying the card from checking
   doesn't double count.
+- **Discretionary spending**: every spending category is an essential, a bill, or discretionary (set on the
+  Categories page, with sensible defaults). The Discretionary page shows money spent outside the regular
+  essentials and bills: this month vs. your recent average, a 12-month trend, top categories and merchants.
 - **Notification delay** stats on the Accounts page, to measure how long Plaid takes to report purchases.
 - **Sample data** so the app is usable before Plaid keys are added.
 

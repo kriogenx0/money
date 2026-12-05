@@ -18,6 +18,7 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
   const transactions = listTransactions(month, categoryId);
   const spendingRows = totals.filter((t) => !t.excluded && t.total > 0);
   const spent = spendingRows.reduce((s, t) => s + t.total, 0);
+  const discretionary = spendingRows.filter((t) => t.kind === "discretionary").reduce((s, t) => s + t.total, 0);
   const income = -(totals.find((t) => t.name === "Income")?.total ?? 0);
   const max = Math.max(1, ...spendingRows.map((t) => t.total));
   const selected = categories.find((c) => c.id === categoryId);
@@ -55,6 +56,11 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
           <div className="label">Spent</div>
           <div className="value">{money(spent)}</div>
         </div>
+        <Link href={`/discretionary?month=${month}`} className="card stat" style={{ color: "inherit" }}>
+          <div className="label">Discretionary</div>
+          <div className="value">{money(discretionary)}</div>
+          <div className="small muted">outside essentials &amp; bills</div>
+        </Link>
         <div className="card stat">
           <div className="label">Income</div>
           <div className="value positive">{money(income)}</div>
