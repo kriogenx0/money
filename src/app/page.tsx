@@ -1,26 +1,36 @@
 import Link from "next/link";
 import TransactionCategory from "@/components/TransactionCategory";
-import { categoryTotals, listCategories, listMonths, listTransactions } from "@/lib/queries";
+import { categoryTotals, listAccounts, listCategories, listMonths, listTransactions } from "@/lib/queries";
 import { currentMonth, money, monthLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-type Search = { month?: string; category?: string };
+type Search = { month?: string; category?: string; account?: string };
 
 export default async function SpendingPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const months = listMonths();
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : months[0] ?? currentMonth();
   const categoryId = sp.category ? Number(sp.category) : undefined;
+  const accounts = listAccounts();
+  const account = accounts.find((a) => a.account_id === sp.account);
+  const accountId = account?.account_id;
 
   const categories = listCategories();
-  const totals = categoryTotals(month);
-  const transactions = listTransactions(month, categoryId);
+  const totals = categoryTotals(month, accountId);
+  const transactions = listTransactions(month, categoryId, accountId);
   const spendingRows = totals.filter((t) => !t.excluded && t.total > 0);
   const spent = spendingRows.reduce((s, t) => s + t.total, 0);
-  const income = -(totals.find((t) => t.name === "Income")?.total ?? 0);
+  const income = 0 - (totals.find((t) => t.name === "Income")?.total ?? 0); // 0 - x avoids showing "-$0.00"
   const max = Math.max(1, ...spendingRows.map((t) => t.total));
   const selected = categories.find((c) => c.id === categoryId);
+  const href = (o: { category?: number; account?: string | null }) => {
+    const q = new URLSearchParams({ month });
+    const acct = o.account === undefined ? accountId : o.account;
+    if (acct) q.set("account", acct);
+    if (o.category) q.set("category", String(o.category));
+    return `/?${q}`;
+  };
 
   if (months.length === 0) {
     return (
@@ -39,13 +49,25 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <h1>{monthLabel(month)}</h1>
+        <h1>
+          {monthLabel(month)}
+          {account && <span className="muted"> · {accountLabel(account)}</span>}
+        </h1>
         <form className="row">
           <select name="month" defaultValue={month} aria-label="Month">
             {months.map((m) => (
               <option key={m} value={m}>{monthLabel(m)}</option>
             ))}
           </select>
+          {accounts.length > 1 && (
+            <select name="account" defaultValue={accountId ?? ""} aria-label="Account">
+              <option value="">All accounts</option>
+              {accounts.map((a) => (
+                <option key={a.account_id} value={a.account_id}>{accountLabel(a)}</option>
+              ))}
+            </select>
+          )}
+          {categoryId ? <input type="hidden" name="category" value={categoryId} /> : null}
           <button type="submit">Show</button>
         </form>
       </div>
@@ -68,7 +90,7 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
       <div className="card">
         {spendingRows.map((t) => (
           <div className="bar-row" key={t.id}>
-            <Link href={`/?month=${month}&category=${t.id}`} className="small">
+            <Link href={href({ category: t.id })} className="small">
               <span className="dot" style={{ background: t.color }} />
               {t.name}
             </Link>
@@ -78,13 +100,15 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
             <div className="num small">{money(t.total)}</div>
           </div>
         ))}
-        {spendingRows.length === 0 && <p className="muted">No spending this month.</p>}
+        {spendingRows.length === 0 && (
+          <p className="muted">No spending {account ? "on this account " : ""}this month.</p>
+        )}
       </div>
 
       <h2>
         {selected ? (
           <>
-            {selected.name} transactions <Link href={`/?month=${month}`} className="small">Show all</Link>
+            {selected.name} transactions <Link href={href({})} className="small">Show all</Link>
           </>
         ) : (
           "Transactions"
@@ -112,9 +136,14 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
                     <div className="small muted">{t.name}</div>
                   )}
                 </td>
-                <td className="small muted hide-sm">
-                  {t.account_name}
-                  {t.account_mask ? ` ··${t.account_mask}` : ""}
+                <td className="small hide-sm">
+                  {accountId ? (
+                    <span className="muted">{accountLabel({ name: t.account_name, mask: t.account_mask })}</span>
+                  ) : (
+                    <Link href={href({ category: categoryId, account: t.account_id })} className="muted">
+                      {accountLabel({ name: t.account_name, mask: t.account_mask })}
+                    </Link>
+                  )}
                 </td>
                 <td className={`num ${t.amount < 0 ? "positive" : ""}`}>{t.amount < 0 ? `+${money(-t.amount)}` : money(t.amount)}</td>
                 <td>
@@ -128,9 +157,18 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
                 </td>
               </tr>
             ))}
+            {transactions.length === 0 && (
+              <tr>
+                <td colSpan={5} className="muted">No transactions match these filters.</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
     </>
   );
+}
+
+function accountLabel(a: { name: string | null; mask: string | null }) {
+  return `${a.name ?? "Unknown account"}${a.mask ? ` ··${a.mask}` : ""}`;
 }

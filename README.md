@@ -21,6 +21,8 @@ A personal Rocket Money-style app: connect Wells Fargo (or any bank) through Pla
   "Review with Claude" then sends each merchant's dates, amounts, and category (no account names or numbers)
   to Claude Opus 5.5, which confirms what's really recurring, drops habits like groceries and coffee,
   and gives each one a clean name. Claude's verdict wins; merchants it hasn't seen show as "Pattern".
+- **Account filter** on the Spending page (`/?account=<account_id>`), which scopes the totals, category
+  bars and transaction list to one account. Account names on the Accounts page and in the list link to it.
 - **Notification delay** stats on the Accounts page, to measure how long Plaid takes to report purchases.
 - **Sample data** so the app is usable before Plaid keys are added.
 
