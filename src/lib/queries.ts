@@ -1,6 +1,7 @@
 import { getDb } from "./db";
+import type { SpendKind } from "./categories";
 
-export type Category = { id: number; name: string; color: string; excluded: number };
+export type Category = { id: number; name: string; color: string; excluded: number; kind: SpendKind };
 
 export type TxRow = {
   transaction_id: string;
@@ -20,7 +21,7 @@ export type TxRow = {
 const EFFECTIVE = "coalesce(t.user_category_id, t.auto_category_id)";
 
 export function listCategories(): Category[] {
-  return getDb().prepare("SELECT id, name, color, excluded FROM categories ORDER BY excluded, name").all() as Category[];
+  return getDb().prepare("SELECT id, name, color, excluded, kind FROM categories ORDER BY excluded, name").all() as Category[];
 }
 
 export function listMonths(): string[] {
@@ -30,12 +31,16 @@ export function listMonths(): string[] {
   return rows.map((r) => r.m);
 }
 
-export function listTransactions(month: string, categoryId?: number): TxRow[] {
+export function listTransactions(month: string, categoryId?: number, kind?: SpendKind): TxRow[] {
   const params: (string | number)[] = [month];
   let where = "substr(t.date, 1, 7) = ?";
   if (categoryId) {
     where += ` AND ${EFFECTIVE} = ?`;
     params.push(categoryId);
+  }
+  if (kind) {
+    where += ` AND ${EFFECTIVE} IN (SELECT id FROM categories WHERE kind = ? AND excluded = 0)`;
+    params.push(kind);
   }
   return getDb()
     .prepare(
@@ -50,18 +55,68 @@ export function listTransactions(month: string, categoryId?: number): TxRow[] {
     .all(...params) as TxRow[];
 }
 
-export type CategoryTotal = { id: number; name: string; color: string; excluded: number; total: number; count: number };
+export type CategoryTotal = {
+  id: number;
+  name: string;
+  color: string;
+  excluded: number;
+  kind: SpendKind;
+  total: number;
+  count: number;
+};
 
 /** Positive amounts are money out in Plaid's convention; refunds reduce a category's total. */
 export function categoryTotals(month: string): CategoryTotal[] {
   return getDb()
     .prepare(
-      `SELECT c.id, c.name, c.color, c.excluded, sum(t.amount) AS total, count(*) AS count
+      `SELECT c.id, c.name, c.color, c.excluded, c.kind, sum(t.amount) AS total, count(*) AS count
        FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE}
        WHERE substr(t.date, 1, 7) = ?
        GROUP BY c.id ORDER BY c.excluded, total DESC`,
     )
     .all(month) as CategoryTotal[];
+}
+
+export type KindMonth = { month: string; essential: number; bill: number; discretionary: number };
+
+/**
+ * Spending per month split into essentials, bills and discretionary, oldest first, for the
+ * `count` months up to and including `month`. "Not spending" categories are left out.
+ */
+export function kindTotalsByMonth(month: string, count = 12): KindMonth[] {
+  const [y, m] = month.split("-").map(Number);
+  const months: string[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  const rows = getDb()
+    .prepare(
+      `SELECT substr(t.date, 1, 7) AS month, c.kind, sum(t.amount) AS total
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.excluded = 0
+       WHERE substr(t.date, 1, 7) BETWEEN ? AND ?
+       GROUP BY month, c.kind`,
+    )
+    .all(months[0], months[months.length - 1]) as { month: string; kind: SpendKind; total: number }[];
+  const byMonth = new Map(months.map((mo) => [mo, { month: mo, essential: 0, bill: 0, discretionary: 0 }]));
+  for (const r of rows) {
+    const entry = byMonth.get(r.month);
+    // Refunds can make a month negative; show that as zero spending rather than a negative bar.
+    if (entry) entry[r.kind] = Math.max(0, r.total);
+  }
+  return [...byMonth.values()];
+}
+
+/** Biggest discretionary merchants in a month. */
+export function topMerchants(month: string, kind: SpendKind, limit = 8) {
+  return getDb()
+    .prepare(
+      `SELECT coalesce(t.merchant_name, t.name) AS merchant, sum(t.amount) AS total, count(*) AS count
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.excluded = 0 AND c.kind = ?
+       WHERE substr(t.date, 1, 7) = ?
+       GROUP BY merchant HAVING total > 0 ORDER BY total DESC LIMIT ?`,
+    )
+    .all(kind, month, limit) as { merchant: string; total: number; count: number }[];
 }
 
 export type Item = {

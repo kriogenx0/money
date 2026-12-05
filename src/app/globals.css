@@ -82,6 +82,24 @@ tr:last-child td { border-bottom: none; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .pill { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 
+/* Monthly column chart: one bar per month, hover or focus shows the amount. */
+.columns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; height: 160px; }
+.column { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
+.column:hover { text-decoration: none; }
+.column-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.column-bar { width: min(28px, 80%); min-height: 2px; background: var(--accent); opacity: 0.55; border-radius: 4px 4px 0 0; }
+.column.selected .column-bar, .column:hover .column-bar, .column:focus-visible .column-bar { opacity: 1; }
+.column-label { font-size: 11px; }
+.column.selected .column-label { color: var(--text); font-weight: 600; }
+.column .tip {
+  display: none; position: absolute; bottom: calc(100% - 24px); left: 50%; transform: translateX(-50%); z-index: 1;
+  background: var(--text); color: var(--bg); font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  pointer-events: none; text-align: center;
+}
+.column:first-child .tip { left: 0; transform: none; }
+.column:last-child .tip { left: auto; right: 0; transform: none; }
+.column:hover .tip, .column:focus-visible .tip { display: block; }
+
 .login { max-width: 340px; margin: 12vh auto; }
 .login form { display: grid; gap: 10px; }
 

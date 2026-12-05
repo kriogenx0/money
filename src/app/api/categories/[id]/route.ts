@@ -1,15 +1,30 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { recategorizeAll } from "@/lib/categories";
+import { isSpendKind, recategorizeAll } from "@/lib/categories";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, color, excluded } = (await req.json()) as { name?: string; color?: string; excluded?: boolean };
+  const { name, color, excluded, kind } = (await req.json()) as {
+    name?: string;
+    color?: string;
+    excluded?: boolean;
+    kind?: string;
+  };
+  if (kind !== undefined && !isSpendKind(kind)) {
+    return NextResponse.json({ error: "kind must be essential, bill or discretionary" }, { status: 400 });
+  }
   getDb()
     .prepare(
-      "UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color), excluded = coalesce(?, excluded) WHERE id = ?",
+      `UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color),
+         excluded = coalesce(?, excluded), kind = coalesce(?, kind) WHERE id = ?`,
     )
-    .run(name?.trim() || null, color || null, excluded === undefined ? null : excluded ? 1 : 0, Number(id));
+    .run(
+      name?.trim() || null,
+      color || null,
+      excluded === undefined ? null : excluded ? 1 : 0,
+      kind ?? null,
+      Number(id),
+    );
   return NextResponse.json({ ok: true });
 }
 

@@ -55,7 +55,7 @@ export default function CategoriesPage() {
           <table>
             <tbody>
               {categories.map((c) => (
-                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.excluded}`} category={c} />
+                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.excluded}-${c.kind}`} category={c} />
               ))}
             </tbody>
           </table>
@@ -63,6 +63,10 @@ export default function CategoriesPage() {
         <p className="small muted">
           &ldquo;Not spending&rdquo; categories, like transfers and card payments, are left out of spending totals so
           paying your credit card doesn&rsquo;t count twice.
+        </p>
+        <p className="small muted">
+          Every other category is an essential, a bill, or discretionary. Discretionary is the money you spend
+          outside the regular essentials and bills, and it gets its own page.
         </p>
       </div>
     </>

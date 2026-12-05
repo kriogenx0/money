@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categorize, type CategoryLookup } from "../categories";
+import { DEFAULT_CATEGORIES, SPEND_KINDS, categorize, defaultKind, isSpendKind, type CategoryLookup } from "../categories";
 
 const lookup = (rules: CategoryLookup["rules"] = []): CategoryLookup => ({
   rules,
@@ -52,5 +52,27 @@ describe("categorize", () => {
 
   it("uses Uncategorized when nothing matches", () => {
     expect(categorize(tx({ plaid_primary: "SOMETHING_NEW" }), lookup())).toEqual({ categoryId: 4, source: "default" });
+  });
+});
+
+describe("spend kinds", () => {
+  it("gives every default category a valid kind", () => {
+    for (const c of DEFAULT_CATEGORIES) expect(SPEND_KINDS).toContain(c.kind);
+  });
+
+  it("treats essentials and bills as not discretionary by default", () => {
+    expect(defaultKind("Groceries")).toBe("essential");
+    expect(defaultKind("Rent & Utilities")).toBe("bill");
+    expect(defaultKind("Dining & Drinks")).toBe("discretionary");
+  });
+
+  it("makes new custom categories discretionary", () => {
+    expect(defaultKind("Golf")).toBe("discretionary");
+  });
+
+  it("validates kinds", () => {
+    expect(isSpendKind("bill")).toBe(true);
+    expect(isSpendKind("fun")).toBe(false);
+    expect(isSpendKind(undefined)).toBe(false);
   });
 });
