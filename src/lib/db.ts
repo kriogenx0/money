@@ -96,6 +96,20 @@ function migrate(db: Database.Database) {
       db.pragma(`user_version = ${i + 1}`);
     })();
   }
+  // Claude's verdict on each merchant group from the recurring review (see recurring-review.ts).
+  // IF NOT EXISTS rather than a numbered migration, so it can't collide with other branches.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS recurring_reviews (
+      merchant_key TEXT PRIMARY KEY,
+      recurring INTEGER NOT NULL,
+      cadence TEXT,
+      kind TEXT,
+      name TEXT,
+      note TEXT,
+      model TEXT NOT NULL,
+      reviewed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   const count = db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number };
   if (count.n === 0) {
     const insert = db.prepare("INSERT INTO categories (name, color, excluded) VALUES (?, ?, ?)");

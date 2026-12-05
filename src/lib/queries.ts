@@ -1,4 +1,5 @@
 import { getDb } from "./db";
+import type { Cadence, RecurringInput, Verdict } from "./recurring";
 
 export type Category = { id: number; name: string; color: string; excluded: number };
 
@@ -157,4 +158,54 @@ export function listRules() {
        FROM rules r JOIN categories c ON c.id = r.category_id ORDER BY r.id DESC`,
     )
     .all() as { id: number; pattern: string; category_id: number; category_name: string; color: string; matches: number }[];
+}
+
+/** Posted transactions from the last 13 months, enough to see a yearly charge twice. */
+export function recurringInputs(): RecurringInput[] {
+  return getDb()
+    .prepare(
+      `SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, c.name AS category_name, c.excluded AS category_excluded
+       FROM transactions t LEFT JOIN categories c ON c.id = ${EFFECTIVE}
+       WHERE t.pending = 0 AND t.date >= date('now', '-13 months')`,
+    )
+    .all() as RecurringInput[];
+}
+
+export function recurringVerdicts(): { verdicts: Map<string, Verdict>; reviewedAt: string | null; model: string | null } {
+  const rows = getDb()
+    .prepare("SELECT merchant_key, recurring, cadence, kind, name, note, model, reviewed_at FROM recurring_reviews")
+    .all() as {
+    merchant_key: string;
+    recurring: number;
+    cadence: Cadence | null;
+    kind: string | null;
+    name: string | null;
+    note: string | null;
+    model: string;
+    reviewed_at: string;
+  }[];
+  const latest = rows.reduce<(typeof rows)[number] | null>((a, r) => (!a || r.reviewed_at > a.reviewed_at ? r : a), null);
+  return {
+    verdicts: new Map(
+      rows.map((r) => [r.merchant_key, { recurring: !!r.recurring, cadence: r.cadence, kind: r.kind, name: r.name, note: r.note }]),
+    ),
+    reviewedAt: latest?.reviewed_at ?? null,
+    model: latest?.model ?? null,
+  };
+}
+
+/** Replaces all verdicts, so merchants that dropped out of the window don't linger. */
+export function saveRecurringVerdicts(verdicts: Map<string, Verdict>, model: string) {
+  const db = getDb();
+  const insert = db.prepare(
+    "INSERT INTO recurring_reviews (merchant_key, recurring, cadence, kind, name, note, model) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  );
+  db.transaction(() => {
+    db.prepare("DELETE FROM recurring_reviews").run();
+    for (const [key, v] of verdicts) insert.run(key, v.recurring ? 1 : 0, v.cadence, v.kind, v.name, v.note, model);
+  })();
+}
+
+export function clearRecurringVerdicts() {
+  getDb().prepare("DELETE FROM recurring_reviews").run();
 }
