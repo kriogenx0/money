@@ -16,6 +16,11 @@ A personal Rocket Money-style app: connect Wells Fargo (or any bank) through Pla
   3. Plaid's `personal_finance_category`, mapped to friendly categories (see `src/lib/categories.ts`).
 - Income, transfers, and credit card payments are marked "not spending" so paying the card from checking
   doesn't double count.
+- **Recurring** page: subscriptions, bills, and paychecks, with the next expected date and the monthly cost.
+  A pattern pass groups transactions by merchant and looks for a steady schedule (weekly to yearly).
+  "Review with Claude" then sends each merchant's dates, amounts, and category (no account names or numbers)
+  to Claude Opus 5.5, which confirms what's really recurring, drops habits like groceries and coffee,
+  and gives each one a clean name. Claude's verdict wins; merchants it hasn't seen show as "Pattern".
 - **Notification delay** stats on the Accounts page, to measure how long Plaid takes to report purchases.
 - **Sample data** so the app is usable before Plaid keys are added.
 
@@ -49,6 +54,7 @@ In Plaid sandbox, connect "First Platypus Bank" (or any bank) with `user_good` /
 | `PLAID_ENV` | `sandbox` or `production`. |
 | `PUBLIC_URL` | e.g. `https://money.kriogenx.com`; the webhook URL is built from it. |
 | `DATA_DIR` | Folder for the SQLite database. `/data` in Docker. |
+| `ANTHROPIC_API_KEY` | Optional, runtime. Turns on "Review with Claude" on the Recurring page. From console.anthropic.com. |
 
 ## Deploying
 
