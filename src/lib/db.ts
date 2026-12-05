@@ -1,11 +1,13 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_CATEGORIES } from "./categories";
+import { DEFAULT_CATEGORIES, FALLBACK_ICON, suggestIcon } from "./categories";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
 
-const MIGRATIONS: string[] = [
+type Migration = string | ((db: Database.Database) => void);
+
+const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE items (
     item_id TEXT PRIMARY KEY,
@@ -86,21 +88,30 @@ const MIGRATIONS: string[] = [
     error TEXT
   );
   `,
+  // Every category gets an icon: defaults by name, anything you added by a keyword guess.
+  (db) => {
+    db.exec(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT '${FALLBACK_ICON}'`);
+    const cats = db.prepare("SELECT id, name FROM categories").all() as { id: number; name: string }[];
+    const update = db.prepare("UPDATE categories SET icon = ? WHERE id = ?");
+    for (const c of cats) update.run(suggestIcon(c.name), c.id);
+  },
 ];
 
 function migrate(db: Database.Database) {
   const version = db.pragma("user_version", { simple: true }) as number;
   for (let i = version; i < MIGRATIONS.length; i++) {
     db.transaction(() => {
-      db.exec(MIGRATIONS[i]);
+      const m = MIGRATIONS[i];
+      if (typeof m === "string") db.exec(m);
+      else m(db);
       db.pragma(`user_version = ${i + 1}`);
     })();
   }
   const count = db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number };
   if (count.n === 0) {
-    const insert = db.prepare("INSERT INTO categories (name, color, excluded) VALUES (?, ?, ?)");
+    const insert = db.prepare("INSERT INTO categories (name, color, icon, excluded) VALUES (?, ?, ?, ?)");
     db.transaction(() => {
-      for (const c of DEFAULT_CATEGORIES) insert.run(c.name, c.color, c.excluded ? 1 : 0);
+      for (const c of DEFAULT_CATEGORIES) insert.run(c.name, c.color, c.icon, c.excluded ? 1 : 0);
     })();
   }
 }

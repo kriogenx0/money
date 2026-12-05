@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CategoryIcon from "@/components/CategoryIcon";
 import TransactionCategory from "@/components/TransactionCategory";
 import { categoryTotals, listCategories, listMonths, listTransactions } from "@/lib/queries";
 import { currentMonth, money, monthLabel } from "@/lib/format";
@@ -21,6 +22,7 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
   const income = -(totals.find((t) => t.name === "Income")?.total ?? 0);
   const max = Math.max(1, ...spendingRows.map((t) => t.total));
   const selected = categories.find((c) => c.id === categoryId);
+  const categoryById = new Map(categories.map((c) => [c.id, c]));
 
   if (months.length === 0) {
     return (
@@ -68,9 +70,9 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
       <div className="card">
         {spendingRows.map((t) => (
           <div className="bar-row" key={t.id}>
-            <Link href={`/?month=${month}&category=${t.id}`} className="small">
-              <span className="dot" style={{ background: t.color }} />
-              {t.name}
+            <Link href={`/?month=${month}&category=${t.id}`} className="small cat-label">
+              <CategoryIcon icon={t.icon} color={t.color} />
+              <span>{t.name}</span>
             </Link>
             <div className="bar-track">
               <div className="bar" style={{ width: `${(t.total / max) * 100}%`, background: t.color }} />
@@ -84,6 +86,7 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
       <h2>
         {selected ? (
           <>
+            <CategoryIcon icon={selected.icon} color={selected.color} />
             {selected.name} transactions <Link href={`/?month=${month}`} className="small">Show all</Link>
           </>
         ) : (
@@ -102,32 +105,40 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
             </tr>
           </thead>
           <tbody>
-            {transactions.map((t) => (
-              <tr key={t.transaction_id}>
-                <td className="small muted" style={{ whiteSpace: "nowrap" }}>{t.date.slice(5)}</td>
-                <td>
-                  {t.merchant_name ?? t.name}
-                  {t.pending ? <span className="pill" style={{ marginLeft: 6 }}>pending</span> : null}
-                  {t.merchant_name && t.merchant_name !== t.name && (
-                    <div className="small muted">{t.name}</div>
-                  )}
-                </td>
-                <td className="small muted hide-sm">
-                  {t.account_name}
-                  {t.account_mask ? ` ··${t.account_mask}` : ""}
-                </td>
-                <td className={`num ${t.amount < 0 ? "positive" : ""}`}>{t.amount < 0 ? `+${money(-t.amount)}` : money(t.amount)}</td>
-                <td>
-                  <TransactionCategory
-                    transactionId={t.transaction_id}
-                    merchant={t.merchant_name ?? t.name}
-                    categoryId={t.category_id}
-                    source={t.category_source}
-                    categories={categories}
-                  />
-                </td>
-              </tr>
-            ))}
+            {transactions.map((t) => {
+              const cat = t.category_id === null ? undefined : categoryById.get(t.category_id);
+              return (
+                <tr key={t.transaction_id}>
+                  <td className="small muted" style={{ whiteSpace: "nowrap" }}>{t.date.slice(5)}</td>
+                  <td>
+                    <div className="tx-merchant">
+                      {cat && <CategoryIcon icon={cat.icon} color={cat.color} />}
+                      <div>
+                        {t.merchant_name ?? t.name}
+                        {t.pending ? <span className="pill" style={{ marginLeft: 6 }}>pending</span> : null}
+                        {t.merchant_name && t.merchant_name !== t.name && (
+                          <div className="small muted">{t.name}</div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="small muted hide-sm">
+                    {t.account_name}
+                    {t.account_mask ? ` ··${t.account_mask}` : ""}
+                  </td>
+                  <td className={`num ${t.amount < 0 ? "positive" : ""}`}>{t.amount < 0 ? `+${money(-t.amount)}` : money(t.amount)}</td>
+                  <td>
+                    <TransactionCategory
+                      transactionId={t.transaction_id}
+                      merchant={t.merchant_name ?? t.name}
+                      categoryId={t.category_id}
+                      source={t.category_source}
+                      categories={categories}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

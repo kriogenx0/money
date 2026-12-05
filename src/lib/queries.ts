@@ -1,6 +1,6 @@
 import { getDb } from "./db";
 
-export type Category = { id: number; name: string; color: string; excluded: number };
+export type Category = { id: number; name: string; color: string; icon: string; excluded: number };
 
 export type TxRow = {
   transaction_id: string;
@@ -20,7 +20,7 @@ export type TxRow = {
 const EFFECTIVE = "coalesce(t.user_category_id, t.auto_category_id)";
 
 export function listCategories(): Category[] {
-  return getDb().prepare("SELECT id, name, color, excluded FROM categories ORDER BY excluded, name").all() as Category[];
+  return getDb().prepare("SELECT id, name, color, icon, excluded FROM categories ORDER BY excluded, name").all() as Category[];
 }
 
 export function listMonths(): string[] {
@@ -50,13 +50,13 @@ export function listTransactions(month: string, categoryId?: number): TxRow[] {
     .all(...params) as TxRow[];
 }
 
-export type CategoryTotal = { id: number; name: string; color: string; excluded: number; total: number; count: number };
+export type CategoryTotal = { id: number; name: string; color: string; icon: string; excluded: number; total: number; count: number };
 
 /** Positive amounts are money out in Plaid's convention; refunds reduce a category's total. */
 export function categoryTotals(month: string): CategoryTotal[] {
   return getDb()
     .prepare(
-      `SELECT c.id, c.name, c.color, c.excluded, sum(t.amount) AS total, count(*) AS count
+      `SELECT c.id, c.name, c.color, c.icon, c.excluded, sum(t.amount) AS total, count(*) AS count
        FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE}
        WHERE substr(t.date, 1, 7) = ?
        GROUP BY c.id ORDER BY c.excluded, total DESC`,
@@ -125,10 +125,10 @@ export function latencyStats() {
 export function listRules() {
   return getDb()
     .prepare(
-      `SELECT r.id, r.pattern, r.category_id, c.name AS category_name, c.color,
+      `SELECT r.id, r.pattern, r.category_id, c.name AS category_name, c.color, c.icon,
               (SELECT count(*) FROM transactions t
                WHERE instr(lower(coalesce(t.merchant_name,'') || ' ' || t.name), lower(r.pattern)) > 0) AS matches
        FROM rules r JOIN categories c ON c.id = r.category_id ORDER BY r.id DESC`,
     )
-    .all() as { id: number; pattern: string; category_id: number; category_name: string; color: string; matches: number }[];
+    .all() as { id: number; pattern: string; category_id: number; category_name: string; color: string; icon: string; matches: number }[];
 }

@@ -14,6 +14,9 @@ A personal Rocket Money-style app: connect Wells Fargo (or any bank) through Pla
   1. Your choice on a single transaction.
   2. Your merchant rules ("merchant contains *costco* → Groceries"), newest first.
   3. Plaid's `personal_finance_category`, mapped to friendly categories (see `src/lib/categories.ts`).
+- **Category icons and colors**: every category has an emoji icon and a color, shown next to each
+  transaction, in the spending breakdown, and in category pickers. New categories get an icon guessed from
+  their name; change either on the Categories page.
 - Income, transfers, and credit card payments are marked "not spending" so paying the card from checking
   doesn't double count.
 - **Notification delay** stats on the Accounts page, to measure how long Plaid takes to report purchases.

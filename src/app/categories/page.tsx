@@ -1,4 +1,5 @@
 import ActionButton from "@/components/ActionButton";
+import CategoryIcon from "@/components/CategoryIcon";
 import { AddCategory, AddRule, CategoryRow } from "@/components/CategoryEditor";
 import { listCategories, listRules } from "@/lib/queries";
 
@@ -27,7 +28,7 @@ export default function CategoriesPage() {
                     contains <strong>{r.pattern}</strong>
                   </td>
                   <td>
-                    <span className="dot" style={{ background: r.color }} />
+                    <CategoryIcon icon={r.icon} color={r.color} />
                     {r.category_name}
                   </td>
                   <td className="small muted">{r.matches} transactions</td>
@@ -55,7 +56,7 @@ export default function CategoriesPage() {
           <table>
             <tbody>
               {categories.map((c) => (
-                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.excluded}`} category={c} />
+                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.icon}-${c.excluded}`} category={c} />
               ))}
             </tbody>
           </table>
