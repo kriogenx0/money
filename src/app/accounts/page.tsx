@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ActionButton from "@/components/ActionButton";
 import ConnectBank from "@/components/ConnectBank";
 import { latencyStats, listItems, recentWebhooks } from "@/lib/queries";
@@ -61,7 +62,8 @@ export default function AccountsPage() {
           <ul className="small">
             {item.accounts.map((a) => (
               <li key={a.account_id}>
-                {a.name} {a.mask && <span className="muted">··{a.mask}</span>}{" "}
+                <Link href={`/?account=${encodeURIComponent(a.account_id)}`}>{a.name}</Link>{" "}
+                {a.mask && <span className="muted">··{a.mask}</span>}{" "}
                 {a.subtype && <span className="muted">({a.subtype})</span>}
               </li>
             ))}
