@@ -5,9 +5,7 @@ import { DEFAULT_CATEGORIES, FALLBACK_ICON, suggestIcon } from "./categories";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
 
-type Migration = string | ((db: Database.Database) => void);
-
-const MIGRATIONS: Migration[] = [
+const MIGRATIONS: string[] = [
   `
   CREATE TABLE items (
     item_id TEXT PRIMARY KEY,
@@ -88,25 +86,17 @@ const MIGRATIONS: Migration[] = [
     error TEXT
   );
   `,
-  // Every category gets an icon: defaults by name, anything you added by a keyword guess.
-  (db) => {
-    db.exec(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT '${FALLBACK_ICON}'`);
-    const cats = db.prepare("SELECT id, name FROM categories").all() as { id: number; name: string }[];
-    const update = db.prepare("UPDATE categories SET icon = ? WHERE id = ?");
-    for (const c of cats) update.run(suggestIcon(c.name), c.id);
-  },
 ];
 
 function migrate(db: Database.Database) {
   const version = db.pragma("user_version", { simple: true }) as number;
   for (let i = version; i < MIGRATIONS.length; i++) {
     db.transaction(() => {
-      const m = MIGRATIONS[i];
-      if (typeof m === "string") db.exec(m);
-      else m(db);
+      db.exec(MIGRATIONS[i]);
       db.pragma(`user_version = ${i + 1}`);
     })();
   }
+  ensureIconColumn(db);
   const count = db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number };
   if (count.n === 0) {
     const insert = db.prepare("INSERT INTO categories (name, color, icon, excluded) VALUES (?, ?, ?, ?)");
@@ -114,6 +104,22 @@ function migrate(db: Database.Database) {
       for (const c of DEFAULT_CATEGORIES) insert.run(c.name, c.color, c.icon, c.excluded ? 1 : 0);
     })();
   }
+}
+
+/**
+ * Adds categories.icon and fills existing categories: default names get their icon, anything you
+ * added gets a keyword guess. Checked by column rather than as a numbered migration so it can't
+ * collide with migrations added on other branches.
+ */
+function ensureIconColumn(db: Database.Database) {
+  const cols = db.prepare("PRAGMA table_info(categories)").all() as { name: string }[];
+  if (cols.some((c) => c.name === "icon")) return;
+  db.transaction(() => {
+    db.exec(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT '${FALLBACK_ICON}'`);
+    const rows = db.prepare("SELECT id, name FROM categories").all() as { id: number; name: string }[];
+    const update = db.prepare("UPDATE categories SET icon = ? WHERE id = ?");
+    for (const r of rows) update.run(suggestIcon(r.name), r.id);
+  })();
 }
 
 const globalForDb = globalThis as unknown as { __moneyDb?: Database.Database };
