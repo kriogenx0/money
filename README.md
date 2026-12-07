@@ -63,5 +63,11 @@ In Plaid sandbox, connect "First Platypus Bank" (or any bank) with `user_good` /
 The `Dockerfile` builds a standalone Next.js server on port 3000 and keeps the SQLite database in `/data`.
 Mount a persistent volume there. It is deployed with Coolify at https://money.kriogenx.com.
 
+GitHub Actions builds the image, never the VPS. On the default branch, CI tests, pushes
+`ghcr.io/kriogenx0/money/prod:sha-<commit>` (and `latest`), sets the Coolify app's build-time `IMAGE_TAG`
+to that tag and deploys. Coolify builds `deploy/Dockerfile.coolify`, which only pulls the image (Auto Deploy
+is off). The deploy needs the `COOLIFY_API_TOKEN` repo secret; without it the image is pushed and the deploy
+is skipped. To roll back, set `IMAGE_TAG` in Coolify to an older `sha-<commit>` and redeploy.
+
 Changing a webhook URL only affects banks connected afterwards; existing connections keep the URL they were
 created with.

@@ -18,3 +18,56 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
+
+  # The production image is built here, never on the VPS. Coolify builds
+  # deploy/Dockerfile.coolify, which only pulls this image.
+  image:
+    needs: test
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/kriogenx0/money/prod:sha-${{ github.sha }}
+            ghcr.io/kriogenx0/money/prod:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+      COOLIFY_URL: https://coolify.homecloud.one
+      APP_UUID: 14cckxravdvinrqgkoby7saz
+    steps:
+      - name: Point Coolify at this commit's image and deploy
+        run: |
+          if [ -z "$COOLIFY_API_TOKEN" ]; then
+            echo "::warning::COOLIFY_API_TOKEN is not set; image pushed, deploy skipped."
+            exit 0
+          fi
+          curl -fsS -X PATCH "$COOLIFY_URL/api/v1/applications/$APP_UUID/envs" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"key\":\"IMAGE_TAG\",\"value\":\"sha-$GITHUB_SHA\",\"is_buildtime\":true,\"is_runtime\":false}" > /dev/null
+          curl -fsS -X POST "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" > /dev/null
+          echo "Deploy queued for sha-$GITHUB_SHA"

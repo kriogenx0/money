@@ -1,0 +1,5 @@
+# Coolify builds this file, which only pulls the image GitHub Actions built and
+# pushed (.github/workflows/ci.yml). Nothing is compiled on the VPS. CI sets the
+# app's build-time IMAGE_TAG to sha-<commit> before each deploy.
+ARG IMAGE_TAG=latest
+FROM ghcr.io/kriogenx0/money/prod:${IMAGE_TAG}
