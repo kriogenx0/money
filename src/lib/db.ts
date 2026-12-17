@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_CATEGORIES } from "./categories";
+import { DEFAULT_CATEGORIES, defaultGroup } from "./categories";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
 
@@ -110,13 +110,39 @@ function migrate(db: Database.Database) {
       reviewed_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  ensureSpendGroups(db);
   const count = db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number };
   if (count.n === 0) {
-    const insert = db.prepare("INSERT INTO categories (name, color, excluded) VALUES (?, ?, ?)");
+    const insert = db.prepare("INSERT INTO categories (name, color, excluded, spend_group) VALUES (?, ?, ?, ?)");
     db.transaction(() => {
-      for (const c of DEFAULT_CATEGORIES) insert.run(c.name, c.color, c.excluded ? 1 : 0);
+      for (const c of DEFAULT_CATEGORIES) insert.run(c.name, c.color, c.excluded ? 1 : 0, c.group);
     })();
   }
+}
+
+/**
+ * Adds categories.spend_group (essential / extra, filled with each category's default) and
+ * transactions.user_spend_group (your per-transaction override, NULL = follow the category).
+ * Checked by column rather than as a numbered migration so it can't collide with other branches.
+ */
+function ensureSpendGroups(db: Database.Database) {
+  const has = (table: string, col: string) =>
+    (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+  db.transaction(() => {
+    if (!has("categories", "spend_group")) {
+      db.exec(
+        "ALTER TABLE categories ADD COLUMN spend_group TEXT NOT NULL DEFAULT 'extra' CHECK (spend_group IN ('essential', 'extra'))",
+      );
+      const rows = db.prepare("SELECT id, name FROM categories").all() as { id: number; name: string }[];
+      const update = db.prepare("UPDATE categories SET spend_group = ? WHERE id = ?");
+      for (const r of rows) update.run(defaultGroup(r.name), r.id);
+    }
+    if (!has("transactions", "user_spend_group")) {
+      db.exec(
+        "ALTER TABLE transactions ADD COLUMN user_spend_group TEXT CHECK (user_spend_group IN ('essential', 'extra'))",
+      );
+    }
+  })();
 }
 
 const globalForDb = globalThis as unknown as { __moneyDb?: Database.Database };

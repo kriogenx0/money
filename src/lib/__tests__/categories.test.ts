@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categorize, type CategoryLookup } from "../categories";
+import { DEFAULT_CATEGORIES, SPEND_GROUPS, categorize, defaultGroup, isSpendGroup, type CategoryLookup } from "../categories";
 
 const lookup = (rules: CategoryLookup["rules"] = []): CategoryLookup => ({
   rules,
@@ -52,5 +52,31 @@ describe("categorize", () => {
 
   it("uses Uncategorized when nothing matches", () => {
     expect(categorize(tx({ plaid_primary: "SOMETHING_NEW" }), lookup())).toEqual({ categoryId: 4, source: "default" });
+  });
+});
+
+describe("essentials and extras", () => {
+  it("puts every default category in a valid group", () => {
+    for (const c of DEFAULT_CATEGORIES) expect(SPEND_GROUPS).toContain(c.group);
+  });
+
+  it("treats needs as essentials and wants as extras by default", () => {
+    expect(defaultGroup("Groceries")).toBe("essential");
+    expect(defaultGroup("Rent & Utilities")).toBe("essential");
+    expect(defaultGroup("Health")).toBe("essential");
+    expect(defaultGroup("Dining & Drinks")).toBe("extra");
+    expect(defaultGroup("Shopping")).toBe("extra");
+    expect(defaultGroup("Entertainment")).toBe("extra");
+  });
+
+  it("makes new custom categories extras", () => {
+    expect(defaultGroup("Golf")).toBe("extra");
+  });
+
+  it("validates groups", () => {
+    expect(isSpendGroup("essential")).toBe(true);
+    expect(isSpendGroup("extra")).toBe(true);
+    expect(isSpendGroup("bill")).toBe(false);
+    expect(isSpendGroup(undefined)).toBe(false);
   });
 });

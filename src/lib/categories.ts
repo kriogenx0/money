@@ -1,28 +1,46 @@
 import type Database from "better-sqlite3";
 
-export type DefaultCategory = { name: string; color: string; excluded?: boolean };
+/**
+ * Every spending category is either an essential (a need: rent, utilities, groceries, insurance) or an
+ * extra (a want: dining out, shopping, entertainment), so each month splits into what you needed and
+ * what you chose to spend. A single transaction can be moved to the other group without changing its
+ * category. "Not spending" categories (income, transfers, card payments) ignore this.
+ */
+export const SPEND_GROUPS = ["essential", "extra"] as const;
+export type SpendGroup = (typeof SPEND_GROUPS)[number];
+export const GROUP_LABELS: Record<SpendGroup, string> = { essential: "Essential", extra: "Extra" };
+export const isSpendGroup = (v: unknown): v is SpendGroup => SPEND_GROUPS.includes(v as SpendGroup);
+
+export type DefaultCategory = { name: string; color: string; group: SpendGroup; excluded?: boolean };
 
 export const DEFAULT_CATEGORIES: DefaultCategory[] = [
-  { name: "Groceries", color: "#2f9e44" },
-  { name: "Dining & Drinks", color: "#e8590c" },
-  { name: "Shopping", color: "#ae3ec9" },
-  { name: "Transportation", color: "#1c7ed6" },
-  { name: "Travel", color: "#0c8599" },
-  { name: "Rent & Utilities", color: "#5f3dc4" },
-  { name: "Home", color: "#a07a3c" },
-  { name: "Health", color: "#e03131" },
-  { name: "Personal Care", color: "#d6336c" },
-  { name: "Entertainment", color: "#f08c00" },
-  { name: "Subscriptions", color: "#7048e8" },
-  { name: "Services", color: "#495057" },
-  { name: "Fees", color: "#868e96" },
-  { name: "Loan Payments", color: "#364fc7" },
-  { name: "Taxes & Donations", color: "#5c940d" },
-  { name: "Uncategorized", color: "#adb5bd" },
-  { name: "Income", color: "#37b24d", excluded: true },
-  { name: "Transfers", color: "#ced4da", excluded: true },
-  { name: "Credit Card Payments", color: "#ced4da", excluded: true },
+  { name: "Groceries", color: "#2f9e44", group: "essential" },
+  { name: "Dining & Drinks", color: "#e8590c", group: "extra" },
+  { name: "Shopping", color: "#ae3ec9", group: "extra" },
+  { name: "Transportation", color: "#1c7ed6", group: "essential" },
+  { name: "Travel", color: "#0c8599", group: "extra" },
+  { name: "Rent & Utilities", color: "#5f3dc4", group: "essential" },
+  { name: "Home", color: "#a07a3c", group: "extra" },
+  { name: "Health", color: "#e03131", group: "essential" },
+  { name: "Personal Care", color: "#d6336c", group: "extra" },
+  { name: "Entertainment", color: "#f08c00", group: "extra" },
+  { name: "Subscriptions", color: "#7048e8", group: "extra" },
+  // Plaid files insurance, childcare and car service here.
+  { name: "Services", color: "#495057", group: "essential" },
+  { name: "Fees", color: "#868e96", group: "essential" },
+  { name: "Loan Payments", color: "#364fc7", group: "essential" },
+  { name: "Taxes & Donations", color: "#5c940d", group: "essential" },
+  // Unknown purchases count as extras so they show up where you'll notice them.
+  { name: "Uncategorized", color: "#adb5bd", group: "extra" },
+  { name: "Income", color: "#37b24d", group: "essential", excluded: true },
+  { name: "Transfers", color: "#ced4da", group: "essential", excluded: true },
+  { name: "Credit Card Payments", color: "#ced4da", group: "essential", excluded: true },
 ];
+
+/** The group a category starts in: the default category's group by name, else extra. */
+export function defaultGroup(name: string): SpendGroup {
+  return DEFAULT_CATEGORIES.find((c) => c.name === name)?.group ?? "extra";
+}
 
 /** Plaid personal_finance_category.detailed values that get their own category. */
 const DETAILED_MAP: Record<string, string> = {

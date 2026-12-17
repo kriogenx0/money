@@ -1,15 +1,30 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { recategorizeAll } from "@/lib/categories";
+import { isSpendGroup, recategorizeAll } from "@/lib/categories";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, color, excluded } = (await req.json()) as { name?: string; color?: string; excluded?: boolean };
+  const { name, color, excluded, spend_group } = (await req.json()) as {
+    name?: string;
+    color?: string;
+    excluded?: boolean;
+    spend_group?: string;
+  };
+  if (spend_group !== undefined && !isSpendGroup(spend_group)) {
+    return NextResponse.json({ error: "spend_group must be essential or extra" }, { status: 400 });
+  }
   getDb()
     .prepare(
-      "UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color), excluded = coalesce(?, excluded) WHERE id = ?",
+      `UPDATE categories SET name = coalesce(?, name), color = coalesce(?, color),
+         excluded = coalesce(?, excluded), spend_group = coalesce(?, spend_group) WHERE id = ?`,
     )
-    .run(name?.trim() || null, color || null, excluded === undefined ? null : excluded ? 1 : 0, Number(id));
+    .run(
+      name?.trim() || null,
+      color || null,
+      excluded === undefined ? null : excluded ? 1 : 0,
+      spend_group ?? null,
+      Number(id),
+    );
   return NextResponse.json({ ok: true });
 }
 

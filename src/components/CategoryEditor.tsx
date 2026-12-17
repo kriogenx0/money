@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Category } from "@/lib/queries";
+import { GROUP_LABELS, SPEND_GROUPS, type SpendGroup } from "@/lib/categories";
 import { api } from "./api";
 
 export function CategoryRow({ category }: { category: Category }) {
@@ -9,7 +10,7 @@ export function CategoryRow({ category }: { category: Category }) {
   const [name, setName] = useState(category.name);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(patch: Partial<{ name: string; color: string; excluded: boolean }>) {
+  async function save(patch: Partial<{ name: string; color: string; excluded: boolean; spend_group: SpendGroup }>) {
     setError(null);
     try {
       await api(`/api/categories/${category.id}`, "PATCH", patch);
@@ -48,6 +49,19 @@ export function CategoryRow({ category }: { category: Category }) {
           />{" "}
           Not spending
         </label>
+      </td>
+      <td>
+        {!category.excluded && (
+          <select
+            defaultValue={category.spend_group}
+            onChange={(e) => save({ spend_group: e.target.value as SpendGroup })}
+            aria-label={`Essential or extra for ${category.name}`}
+          >
+            {SPEND_GROUPS.map((g) => (
+              <option key={g} value={g}>{GROUP_LABELS[g]}</option>
+            ))}
+          </select>
+        )}
       </td>
       <td className="num">
         {category.name !== "Uncategorized" && (
