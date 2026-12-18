@@ -23,6 +23,12 @@ A personal Rocket Money-style app: connect Wells Fargo (or any bank) through Pla
   and gives each one a clean name. Claude's verdict wins; merchants it hasn't seen show as "Pattern".
 - **Account filter** on the Spending page (`/?account=<account_id>`), which scopes the totals, category
   bars and transaction list to one account. Account names on the Accounts page and in the list link to it.
+- **Essentials vs extras** (`/essentials`): every spending category is an essential (a need: rent, utilities,
+  groceries, insurance) or an extra (a want: dining out, shopping, entertainment), with sensible defaults you can
+  change on the Categories page. Click the tag on any transaction to move just that one. The page shows each
+  month's needs vs wants, the difference, a 12-month trend, both groups by category, and top merchants.
+- **Money in & out** (`/cashflow`): income vs spending each month, what's left over, what's left after essentials,
+  and where income came from. Transfers and card payments count as neither.
 - **Notification delay** stats on the Accounts page, to measure how long Plaid takes to report purchases.
 - **Sample data** so the app is usable before Plaid keys are added.
 

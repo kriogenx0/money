@@ -1,7 +1,8 @@
 import { getDb } from "./db";
 import type { Cadence, RecurringInput, Verdict } from "./recurring";
+import type { SpendGroup } from "./categories";
 
-export type Category = { id: number; name: string; color: string; excluded: number };
+export type Category = { id: number; name: string; color: string; excluded: number; spend_group: SpendGroup };
 
 export type TxRow = {
   transaction_id: string;
@@ -16,13 +17,21 @@ export type TxRow = {
   plaid_detailed: string | null;
   category_id: number | null;
   category_source: "manual" | "rule" | "plaid" | "default";
+  /** Essential or extra: your choice on this transaction, else its category's group. */
+  spend_group: SpendGroup;
+  group_source: "manual" | "category";
+  /** 1 when the category is "not spending" (income, transfers), where the group doesn't apply. */
+  category_excluded: number;
 };
 
 // A transaction's effective category: your manual choice, else the automatic one.
 const EFFECTIVE = "coalesce(t.user_category_id, t.auto_category_id)";
+// A transaction's effective group, for queries that join its category as c. Never alias it as
+// "spend_group": SQLite's GROUP BY would pick the category's column instead of the alias.
+const GROUP = "coalesce(t.user_spend_group, c.spend_group)";
 
 export function listCategories(): Category[] {
-  return getDb().prepare("SELECT id, name, color, excluded FROM categories ORDER BY excluded, name").all() as Category[];
+  return getDb().prepare("SELECT id, name, color, excluded, spend_group FROM categories ORDER BY excluded, name").all() as Category[];
 }
 
 export function listMonths(): string[] {
@@ -56,39 +65,161 @@ function monthWhere(month: string, accountId?: string) {
   return { where, params };
 }
 
-export function listTransactions(month: string, categoryId?: number, accountId?: string): TxRow[] {
-  const { where: base, params } = monthWhere(month, accountId);
+export function listTransactions(
+  month: string,
+  filter: { categoryId?: number; accountId?: string; group?: SpendGroup } = {},
+): TxRow[] {
+  const { where: base, params } = monthWhere(month, filter.accountId);
   let where = base;
-  if (categoryId) {
+  if (filter.categoryId) {
     where += ` AND ${EFFECTIVE} = ?`;
-    params.push(categoryId);
+    params.push(filter.categoryId);
+  }
+  if (filter.group) {
+    where += ` AND c.excluded = 0 AND ${GROUP} = ?`;
+    params.push(filter.group);
   }
   return getDb()
     .prepare(
       `SELECT t.transaction_id, t.date, t.name, t.merchant_name, t.amount, t.pending, t.plaid_detailed, t.account_id,
               a.name AS account_name, a.mask AS account_mask,
               ${EFFECTIVE} AS category_id,
-              CASE WHEN t.user_category_id IS NOT NULL THEN 'manual' ELSE coalesce(t.auto_source, 'default') END AS category_source
+              CASE WHEN t.user_category_id IS NOT NULL THEN 'manual' ELSE coalesce(t.auto_source, 'default') END AS category_source,
+              coalesce(${GROUP}, 'extra') AS spend_group,
+              CASE WHEN t.user_spend_group IS NOT NULL THEN 'manual' ELSE 'category' END AS group_source,
+              coalesce(c.excluded, 0) AS category_excluded
        FROM transactions t LEFT JOIN accounts a ON a.account_id = t.account_id
+       LEFT JOIN categories c ON c.id = ${EFFECTIVE}
        WHERE ${where}
        ORDER BY t.date DESC, t.rowid DESC`,
     )
     .all(...params) as TxRow[];
 }
 
-export type CategoryTotal = { id: number; name: string; color: string; excluded: number; total: number; count: number };
+export type CategoryTotal = {
+  id: number;
+  name: string;
+  color: string;
+  excluded: number;
+  spend_group: SpendGroup;
+  total: number;
+  count: number;
+};
 
 /** Positive amounts are money out in Plaid's convention; refunds reduce a category's total. */
 export function categoryTotals(month: string, accountId?: string): CategoryTotal[] {
   const { where, params } = monthWhere(month, accountId);
   return getDb()
     .prepare(
-      `SELECT c.id, c.name, c.color, c.excluded, sum(t.amount) AS total, count(*) AS count
+      `SELECT c.id, c.name, c.color, c.excluded, c.spend_group, sum(t.amount) AS total, count(*) AS count
        FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE}
        WHERE ${where}
        GROUP BY c.id ORDER BY c.excluded, total DESC`,
     )
     .all(...params) as CategoryTotal[];
+}
+
+/** The `count` months up to and including `month`, oldest first ("2026-01"…). */
+export function monthsEnding(month: string, count: number): string[] {
+  const [y, m] = month.split("-").map(Number);
+  const months: string[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  return months;
+}
+
+export type GroupMonth = { month: string; essential: number; extra: number };
+
+/**
+ * Spending per month split into essentials and extras, oldest first, for the `count` months up to
+ * and including `month`. "Not spending" categories are left out; refunds reduce their group.
+ */
+export function groupTotalsByMonth(month: string, count = 12): GroupMonth[] {
+  const months = monthsEnding(month, count);
+  const rows = getDb()
+    .prepare(
+      `SELECT substr(t.date, 1, 7) AS month, ${GROUP} AS grp, sum(t.amount) AS total
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.excluded = 0
+       WHERE substr(t.date, 1, 7) BETWEEN ? AND ?
+       GROUP BY month, grp`,
+    )
+    .all(months[0], months[months.length - 1]) as { month: string; grp: SpendGroup; total: number }[];
+  const byMonth = new Map(months.map((mo) => [mo, { month: mo, essential: 0, extra: 0 }]));
+  for (const r of rows) {
+    const entry = byMonth.get(r.month);
+    // Refunds can make a month negative; show that as zero spending rather than a negative bar.
+    if (entry) entry[r.grp] = Math.max(0, r.total);
+  }
+  return [...byMonth.values()];
+}
+
+export type GroupCategoryTotal = { id: number; name: string; color: string; spend_group: SpendGroup; total: number; count: number };
+
+/** A month's spending by group and category; a moved transaction counts in the group it was moved to. */
+export function groupCategoryTotals(month: string): GroupCategoryTotal[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT c.id, c.name, c.color, ${GROUP} AS grp, sum(t.amount) AS total, count(*) AS count
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.excluded = 0
+       WHERE substr(t.date, 1, 7) = ?
+       GROUP BY c.id, grp HAVING total > 0 ORDER BY total DESC`,
+    )
+    .all(month) as (Omit<GroupCategoryTotal, "spend_group"> & { grp: SpendGroup })[];
+  return rows.map(({ grp, ...r }) => ({ ...r, spend_group: grp }));
+}
+
+/** Biggest merchants in one group for a month. */
+export function topMerchants(month: string, group: SpendGroup, limit = 8) {
+  return getDb()
+    .prepare(
+      `SELECT coalesce(t.merchant_name, t.name) AS merchant, sum(t.amount) AS total, count(*) AS count
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.excluded = 0
+       WHERE substr(t.date, 1, 7) = ? AND ${GROUP} = ?
+       GROUP BY merchant HAVING total > 0 ORDER BY total DESC LIMIT ?`,
+    )
+    .all(month, group, limit) as { merchant: string; total: number; count: number }[];
+}
+
+export type CashFlowMonth = { month: string; moneyIn: number; moneyOut: number };
+
+/**
+ * Money in (the Income category) and money out (all spending, net of refunds) per month, oldest
+ * first. Transfers and card payments are neither, so moving money between your own accounts
+ * doesn't count twice.
+ */
+export function cashFlowByMonth(month: string, count = 12): CashFlowMonth[] {
+  const months = monthsEnding(month, count);
+  const rows = getDb()
+    .prepare(
+      `SELECT substr(t.date, 1, 7) AS month,
+              -sum(CASE WHEN c.name = 'Income' THEN t.amount ELSE 0 END) AS money_in,
+              sum(CASE WHEN c.excluded = 0 THEN t.amount ELSE 0 END) AS money_out
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE}
+       WHERE substr(t.date, 1, 7) BETWEEN ? AND ?
+       GROUP BY month`,
+    )
+    .all(months[0], months[months.length - 1]) as { month: string; money_in: number; money_out: number }[];
+  const byMonth = new Map(rows.map((r) => [r.month, r]));
+  return months.map((mo) => ({
+    month: mo,
+    // 0 + avoids showing "-$0.00" for an empty month.
+    moneyIn: 0 + Math.max(0, byMonth.get(mo)?.money_in ?? 0),
+    moneyOut: 0 + Math.max(0, byMonth.get(mo)?.money_out ?? 0),
+  }));
+}
+
+/** Where a month's income came from, by payer. */
+export function incomeSources(month: string) {
+  return getDb()
+    .prepare(
+      `SELECT coalesce(t.merchant_name, t.name) AS source, -sum(t.amount) AS total, count(*) AS count
+       FROM transactions t JOIN categories c ON c.id = ${EFFECTIVE} AND c.name = 'Income'
+       WHERE substr(t.date, 1, 7) = ?
+       GROUP BY source HAVING total > 0 ORDER BY total DESC`,
+    )
+    .all(month) as { source: string; total: number; count: number }[];
 }
 
 export type Item = {

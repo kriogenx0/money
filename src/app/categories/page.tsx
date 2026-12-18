@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ActionButton from "@/components/ActionButton";
 import { AddCategory, AddRule, CategoryRow } from "@/components/CategoryEditor";
 import { listCategories, listRules } from "@/lib/queries";
@@ -55,7 +56,7 @@ export default function CategoriesPage() {
           <table>
             <tbody>
               {categories.map((c) => (
-                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.excluded}`} category={c} />
+                <CategoryRow key={`${c.id}-${c.name}-${c.color}-${c.excluded}-${c.spend_group}`} category={c} />
               ))}
             </tbody>
           </table>
@@ -63,6 +64,12 @@ export default function CategoriesPage() {
         <p className="small muted">
           &ldquo;Not spending&rdquo; categories, like transfers and card payments, are left out of spending totals so
           paying your credit card doesn&rsquo;t count twice.
+        </p>
+        <p className="small muted">
+          Every other category is an <strong>essential</strong> (something you need, like rent, groceries or
+          insurance) or an <strong>extra</strong> (something you want, like dining out or shopping). The{" "}
+          <Link href="/essentials">Essentials vs extras</Link> page compares the two each month. You can also move a
+          single transaction to the other group from its row.
         </p>
       </div>
     </>

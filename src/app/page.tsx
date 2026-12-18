@@ -1,6 +1,7 @@
 import Link from "next/link";
+import SpendGroupToggle from "@/components/SpendGroupToggle";
 import TransactionCategory from "@/components/TransactionCategory";
-import { categoryTotals, listAccounts, listCategories, listMonths, listTransactions } from "@/lib/queries";
+import { categoryTotals, groupTotalsByMonth, listAccounts, listCategories, listMonths, listTransactions } from "@/lib/queries";
 import { currentMonth, money, monthLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +19,11 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
 
   const categories = listCategories();
   const totals = categoryTotals(month, accountId);
-  const transactions = listTransactions(month, categoryId, accountId);
+  const transactions = listTransactions(month, { categoryId, accountId });
   const spendingRows = totals.filter((t) => !t.excluded && t.total > 0);
   const spent = spendingRows.reduce((s, t) => s + t.total, 0);
   const income = 0 - (totals.find((t) => t.name === "Income")?.total ?? 0); // 0 - x avoids showing "-$0.00"
+  const groups = groupTotalsByMonth(month, 1)[0];
   const max = Math.max(1, ...spendingRows.map((t) => t.total));
   const selected = categories.find((c) => c.id === categoryId);
   const href = (o: { category?: number; account?: string | null }) => {
@@ -77,10 +79,21 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
           <div className="label">Spent</div>
           <div className="value">{money(spent)}</div>
         </div>
-        <div className="card stat">
+        {!account &&
+          (["essential", "extra"] as const).map((g) => (
+            <Link key={g} href={`/essentials?month=${month}&group=${g}`} className="card stat" style={{ color: "inherit" }}>
+              <div className="label">
+                <span className="dot" style={{ background: `var(--${g})` }} />
+                {g === "essential" ? "Essentials" : "Extras"}
+              </div>
+              <div className="value">{money(groups[g])}</div>
+              <div className="small muted">{g === "essential" ? "what you need" : "what you want"}</div>
+            </Link>
+          ))}
+        <Link href={`/cashflow?month=${month}`} className="card stat" style={{ color: "inherit" }}>
           <div className="label">Income</div>
           <div className="value positive">{money(income)}</div>
-        </div>
+        </Link>
         <div className="card stat">
           <div className="label">Transactions</div>
           <div className="value">{totals.reduce((s, t) => s + t.count, 0)}</div>
@@ -154,6 +167,11 @@ export default async function SpendingPage({ searchParams }: { searchParams: Pro
                     source={t.category_source}
                     categories={categories}
                   />
+                  {!t.category_excluded && (
+                    <div style={{ marginTop: 4 }}>
+                      <SpendGroupToggle transactionId={t.transaction_id} group={t.spend_group} source={t.group_source} />
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

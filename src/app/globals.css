@@ -8,6 +8,11 @@
   --accent-text: #ffffff;
   --danger: #c92a2a;
   --positive: #2f9e44;
+  /* Two-series chart colors (essentials / extras, money in / money out). */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --essential: var(--series-1);
+  --extra: var(--series-2);
   --radius: 10px;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light dark;
@@ -24,6 +29,8 @@
     --accent-text: #0d0d0c;
     --danger: #ff6b6b;
     --positive: #69db7c;
+    --series-1: #338ced;
+    --series-2: #e76624;
   }
 }
 
@@ -81,6 +88,56 @@ tr:last-child td { border-bottom: none; }
 .bar { height: 100%; border-radius: 4px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .pill { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+
+/* Monthly column chart: one bar per month, hover or focus shows the amount. */
+.columns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; height: 160px; }
+.column { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--muted); }
+.column:hover { text-decoration: none; }
+.column-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.column-bar { width: min(28px, 80%); min-height: 2px; background: var(--accent); opacity: 0.55; border-radius: 4px 4px 0 0; }
+.column.selected .column-bar, .column:hover .column-bar, .column:focus-visible .column-bar { opacity: 1; }
+.column-label { font-size: 11px; }
+.column.selected .column-label { color: var(--text); font-weight: 600; }
+.column .tip {
+  display: none; position: absolute; bottom: calc(100% - 24px); left: 50%; transform: translateX(-50%); z-index: 1;
+  background: var(--text); color: var(--bg); font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  pointer-events: none; text-align: center;
+}
+.column:first-child .tip { left: 0; transform: none; }
+.column:last-child .tip { left: auto; right: 0; transform: none; }
+.column:hover .tip, .column:focus-visible .tip { display: block; }
+/* Stacked column (essentials under extras) and paired columns (money in beside money out). */
+.column-stack { width: min(28px, 80%); display: flex; flex-direction: column; gap: 2px; opacity: 0.7; }
+.column-seg { min-height: 2px; flex-basis: 0; }
+.column-seg:first-child { border-radius: 4px 4px 0 0; }
+.column-seg.essential { background: var(--essential); }
+.column-seg.extra { background: var(--extra); }
+.column-pair { width: min(36px, 90%); height: 100%; display: flex; align-items: flex-end; gap: 2px; opacity: 0.7; }
+.column-pair > span { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; }
+.column-pair .in { background: var(--series-1); }
+.column-pair .out { background: var(--series-2); }
+.column.selected .column-stack, .column:hover .column-stack, .column:focus-visible .column-stack,
+.column.selected .column-pair, .column:hover .column-pair, .column:focus-visible .column-pair { opacity: 1; }
+
+/* Needs vs wants split bar. */
+.split { display: flex; gap: 2px; height: 16px; }
+.split-part { flex-basis: 0; min-width: 4px; }
+.split-part:first-child { border-radius: 4px 0 0 4px; }
+.split-part:last-child { border-radius: 0 4px 4px 0; }
+.split-part:only-child { border-radius: 4px; }
+.split-part.essential { background: var(--essential); }
+.split-part.extra { background: var(--extra); }
+
+/* Essential / Extra tag on a transaction; click to move it to the other group. */
+.group-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.group-chip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.group-chip.essential::before { background: var(--essential); }
+.group-chip.extra::before { background: var(--extra); }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segmented a { padding: 5px 12px; color: var(--muted); font-size: 14px; }
+.segmented a + a { border-left: 1px solid var(--border); }
+.segmented a.active { background: var(--surface); color: var(--text); font-weight: 600; }
 
 .login { max-width: 340px; margin: 12vh auto; }
 .login form { display: grid; gap: 10px; }

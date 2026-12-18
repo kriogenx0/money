@@ -23,8 +23,8 @@ describe("account filter", () => {
 
   it("splits a month's transactions between accounts", () => {
     const all = listTransactions(month);
-    const checking = listTransactions(month, undefined, "demo-checking");
-    const credit = listTransactions(month, undefined, "demo-credit");
+    const checking = listTransactions(month, { accountId: "demo-checking" });
+    const credit = listTransactions(month, { accountId: "demo-credit" });
     expect(checking.length).toBeGreaterThan(0);
     expect(credit.length).toBeGreaterThan(0);
     expect(checking.every((t) => t.account_id === "demo-checking")).toBe(true);
@@ -32,22 +32,22 @@ describe("account filter", () => {
   });
 
   it("combines with the category filter", () => {
-    const [first] = listTransactions(month, undefined, "demo-credit");
-    const rows = listTransactions(month, first.category_id!, "demo-credit");
+    const [first] = listTransactions(month, { accountId: "demo-credit" });
+    const rows = listTransactions(month, { categoryId: first.category_id!, accountId: "demo-credit" });
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((t) => t.account_id === "demo-credit" && t.category_id === first.category_id)).toBe(true);
   });
 
   it("scopes category totals to the account", () => {
     const count = (rows: { count: number }[]) => rows.reduce((s, r) => s + r.count, 0);
-    expect(count(categoryTotals(month, "demo-checking"))).toBe(listTransactions(month, undefined, "demo-checking").length);
+    expect(count(categoryTotals(month, "demo-checking"))).toBe(listTransactions(month, { accountId: "demo-checking" }).length);
     expect(count(categoryTotals(month, "demo-checking")) + count(categoryTotals(month, "demo-credit"))).toBe(
       count(categoryTotals(month)),
     );
   });
 
   it("returns nothing for an unknown account", () => {
-    expect(listTransactions(month, undefined, "nope")).toEqual([]);
+    expect(listTransactions(month, { accountId: "nope" })).toEqual([]);
     expect(categoryTotals(month, "nope")).toEqual([]);
   });
 });
